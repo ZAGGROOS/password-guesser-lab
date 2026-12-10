@@ -39,6 +39,15 @@ python3 password_guesser.py demo 'Tr7!falcon-River-92'
 
 Brute force is capped at length 4 by default (raise it with `--max-brute-length`, hard-capped at 6) and every level has an attempt cap — a demo can never run away.
 
+## Or skip the demo: create one, and watch it survive
+
+```bash
+python3 password_guesser.py create          # a strong 16-character password
+python3 password_guesser.py create phrase   # a memorable passphrase
+```
+
+`create` generates a password for you — then immediately attacks it with every level of the lab, so you can see with your own eyes that the password you are about to use is one the guesser cannot reach.
+
 ## Testing
 
 ```bash

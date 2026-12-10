@@ -23,8 +23,12 @@ and hard caps on attempts so a demo can never run away.
 Usage:
   python3 password_guesser.py demo MyDemoPass1
   python3 password_guesser.py demo ab12 --max-brute-length 4
+  python3 password_guesser.py create          # create a strong password, then attack it
+  python3 password_guesser.py create phrase   # create a passphrase, then attack it
 """
 import itertools
+import random
+import secrets
 import string
 import sys
 import time
@@ -214,6 +218,29 @@ def run_demo(target: str, max_brute_length: int = 4, cap: int = 500_000) -> dict
     return report
 
 
+PASSPHRASE_WORDS = [
+    "river", "falcon", "desert", "pyramid", "coffee", "window", "garden", "silver",
+    "orange", "planet", "bridge", "candle", "harbor", "meadow", "rocket", "saffron",
+    "tiger", "velvet", "walnut", "anchor", "breeze", "copper", "dolphin", "mountain",
+    "thunder", "rainbow", "castle", "lantern", "compass", "journey", "harvest", "shadow",
+]
+
+
+def create_password(length: int = 16) -> str:
+    """Create a strong random password (all character classes guaranteed)."""
+    alphabet = string.ascii_letters + string.digits + "!@#$%^&*()-_=+"
+    while True:
+        pw = "".join(secrets.choice(alphabet) for _ in range(length))
+        if (any(c.islower() for c in pw) and any(c.isupper() for c in pw)
+                and any(c.isdigit() for c in pw) and any(not c.isalnum() for c in pw)):
+            return pw
+
+
+def create_passphrase(words: int = 4) -> str:
+    parts = random.SystemRandom().sample(PASSPHRASE_WORDS, words)
+    return "-".join(parts) + str(secrets.randbelow(90) + 10)
+
+
 def print_report(target: str, report: dict) -> None:
     print("=" * 64)
     print(f"Password Guesser Lab — demo target: {'*' * len(target)} ({len(target)} chars)")
@@ -246,6 +273,22 @@ def print_report(target: str, report: dict) -> None:
 
 def main() -> None:
     args = sys.argv[1:]
+    if not args:
+        print(__doc__)
+        return
+    if args[0] == "create":
+        # Create a password FOR the user, then immediately attack it in the
+        # lab so they can see with their own eyes that it resists guessing.
+        if len(args) > 1 and args[1] == "phrase":
+            created = create_passphrase()
+            print(f"Your new passphrase: {created}")
+        else:
+            created = create_password()
+            print(f"Your new password: {created}")
+        print("Now the lab attacks it with every level...\n")
+        report = run_demo(created)
+        print_report(created, report)
+        return
     if len(args) < 2 or args[0] != "demo":
         print(__doc__)
         return

@@ -2,6 +2,8 @@
 import unittest
 
 from password_guesser import (
+    create_passphrase,
+    create_password,
     estimate_bruteforce,
     human_time,
     mutations,
@@ -38,6 +40,16 @@ class TestPieces(unittest.TestCase):
         est = estimate_bruteforce("abcd", 1000.0)
         self.assertEqual(est["charset_size"], 26)
         self.assertEqual(est["space"], 26 ** 4)
+
+    def test_created_password_resists_the_lab(self):
+        pw = create_password()
+        self.assertEqual(len(pw), 16)
+        self.assertIsNone(run_demo(pw)["found_by"])
+
+    def test_created_passphrase_shape(self):
+        phrase = create_passphrase()
+        words = phrase.rstrip("0123456789").rstrip("-").split("-")
+        self.assertEqual(len(words), len(set(words)))
 
     def test_human_time(self):
         self.assertIn("milliseconds", human_time(0.5))
