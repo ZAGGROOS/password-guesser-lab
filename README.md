@@ -1,0 +1,60 @@
+# Password Guesser Lab
+
+> **Password Guesser Lab** is a free, educational Python simulator that shows — on a demo password *you* choose — how password guessing actually works, level by level: common passwords, dictionary attacks with mutations, brute force for short passwords, and honest time estimation for strong ones. 100% local, no dependencies, with hard attempt caps by design.
+
+**Topics:** `password-cracking` `cybersecurity` `python` `infosec` `security-tools` `password-security` `education`
+
+## Why?
+
+Reading that "weak passwords are dangerous" is one thing. **Watching** your own demo password fall in 8 attempts is another. This lab exists so you can see the difference between a guessable password and a strong one — with real attempt counts and timings, on your own machine.
+
+It is the offensive-looking mirror of [Password Guard](https://github.com/ZAGGROOS/password-guard): that one builds and rates strong passwords; this one shows how the weak ones die.
+
+## The four levels
+
+| Level | Strategy | What it teaches |
+|---|---|---|
+| 1 | Common passwords | The world's most leaked passwords are tried first — and they work |
+| 2 | Dictionary + mutations | A name/word + capitalisation, leet-speak (`4hm3d`), digits and years (`Ahmed2024`) is not "creative" — it is a pattern |
+| 3 | Brute force | Short passwords are pure math: every combination gets tried, quickly |
+| 4 | Estimation only | For strong passwords the lab refuses to pretend: it computes the search space and the estimated time instead |
+
+## Usage
+
+You only need Python 3 — no external libraries.
+
+```bash
+python3 password_guesser.py demo password
+# -> GUESSED at level 1 after 8 attempts
+
+python3 password_guesser.py demo Ahmed2024
+# -> GUESSED at level 2 (dictionary + mutations)
+
+python3 password_guesser.py demo ab12
+# -> GUESSED at level 3 (brute force)
+
+python3 password_guesser.py demo 'Tr7!falcon-River-92'
+# -> NOT guessed; level 4 estimates millions of years
+```
+
+Brute force is capped at length 4 by default (raise it with `--max-brute-length`, hard-capped at 6) and every level has an attempt cap — a demo can never run away.
+
+## Testing
+
+```bash
+python3 -m unittest -v
+```
+
+## Safety & scope
+
+This is a **defensive education** tool:
+
+- It only ever guesses a plain-text demo password **you typed yourself**, on your own machine
+- No network, no accounts, no hash files, no services are touched
+- Attempt and length caps keep every run short and bounded
+
+Never point password-guessing tools at accounts or systems that are not yours.
+
+## License
+
+MIT — use it, modify it and share it freely with attribution.

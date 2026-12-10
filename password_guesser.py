@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""
+Password Guesser Lab
+An EDUCATIONAL password-guessing simulator that runs 100% locally.
+
+It demonstrates — on a demo password that YOU choose — how attackers
+guess passwords, level by level:
+
+  Level 1  Common passwords        the world's most leaked passwords
+  Level 2  Dictionary + mutations  base words with capitalisation,
+                                   leet-speak, and appended digits/years
+  Level 3  Brute force             every combination, for short passwords
+  Level 4  Estimation only         for strong passwords: instead of
+                                   running forever, it calculates the
+                                   search space and the estimated time
+
+The point of the lab is defensive: watch a weak password fall in
+milliseconds, then watch a strong one become practically unguessable.
+
+Safety by design: local only, no network, no accounts, no hash files —
+and hard caps on attempts so a demo can never run away.
+
+Usage:
+  python3 password_guesser.py demo MyDemoPass1
+  python3 password_guesser.py demo ab12 --max-brute-length 4
+"""
+import itertools
+import string
+import sys
+import time
+
+# ---------------------------------------------------------------- Level 1
+COMMON_PASSWORDS = [
+    "123456", "123456789", "12345678", "12345", "1234567890", "1234567",
+    "qwerty", "password", "password1", "password123", "111111", "123123",
+    "abc123", "1234", "123", "1234567891", "123321", "654321", "555555",
+    "000000", "admin", "admin123", "root", "letmein", "welcome", "welcome1",
+    "monkey", "dragon", "football", "baseball", "iloveyou", "master",
+    "sunshine", "ashley", "michael", "ninja", "mustang", "shadow",
+    "superman", "batman", "trustno1", "hello123", "freedom", "whatever",
+    "qwerty123", "123qwe", "1q2w3e", "1q2w3e4r", "qazwsx", "starwars",
+    "charlie", "thomas", "jordan", "hunter", "buster", "soccer",
+    "hockey", "killer", "george", "computer", "michelle", "jessica",
+    "pepper", "1111", "zxcvbnm", "121212", "222222", "333333", "444444",
+    "7777777", "888888", "999999", "159357", "112233", "102030", "252525",
+    "ahmed", "mohamed", "ahmed123", "mohamed123", "egypt", "cairo",
+    "samsung", "iphone", "facebook", "youtube", "google", "internet",
+]
+
+# ---------------------------------------------------------------- Level 2
+BASE_WORDS = [
+    "password", "admin", "user", "login", "secret", "power", "super",
+    "master", "king", "queen", "prince", "love", "life", "free", "star",
+    "moon", "sun", "fire", "water", "rock", "gold", "silver", "iron",
+    "ahmed", "mohamed", "omar", "ali", "sara", "mona", "egypt", "cairo",
+    "nile", "zamalek", "ahly", "real", "barca", "liverpool", "arsenal",
+    "tiger", "lion", "eagle", "falcon", "wolf", "dragon", "phoenix",
+    "shadow", "storm", "thunder", "matrix", "cyber", "hacker", "linux",
+    "python", "java", "code", "dev", "tech", "data", "cloud", "net",
+]
+
+LEET = str.maketrans({"a": "4", "e": "3", "i": "1", "o": "0", "s": "5", "t": "7"})
+
+
+def mutations(word: str):
+    """Generate the classic mutations attackers apply to a base word."""
+    seen = set()
+
+    def emit(candidate):
+        if candidate not in seen:
+            seen.add(candidate)
+            yield candidate
+
+    yield from emit(word)
+    yield from emit(word.capitalize())
+    yield from emit(word.upper())
+    yield from emit(word.translate(LEET))
+    yield from emit(word.capitalize().translate(LEET))
+    for suffix in ("1", "12", "123", "!", "2023", "2024", "2025", "2026"):
+        yield from emit(word + suffix)
+        yield from emit(word.capitalize() + suffix)
+    for year in range(1990, 2011):
+        yield from emit(word + str(year))
+        yield from emit(word.capitalize() + str(year))
+
+
+def dictionary_candidates():
+    for word in BASE_WORDS:
+        yield from mutations(word)
+
+
+# ---------------------------------------------------------------- Level 3
+BRUTE_CHARSETS = [
+    ("digits", string.digits),
+    ("lowercase", string.ascii_lowercase),
+    ("lowercase + digits", string.ascii_lowercase + string.digits),
+    ("letters + digits", string.ascii_letters + string.digits),
+]
+
+
+def brute_candidates(charset: str, max_length: int):
+    for length in range(1, max_length + 1):
+        for combo in itertools.product(charset, repeat=length):
+            yield "".join(combo)
+
+
+# ---------------------------------------------------------------- engine
+def try_candidates(target: str, candidates, cap: int):
+    """Try candidates until found or cap reached. Returns a result dict."""
+    attempts = 0
+    start = time.perf_counter()
+    for cand in candidates:
+        attempts += 1
+        if cand == target:
+            elapsed = time.perf_counter() - start
+            return {"found": True, "attempts": attempts, "seconds": elapsed}
+        if attempts >= cap:
+            break
+    elapsed = time.perf_counter() - start
+    return {"found": False, "attempts": attempts, "seconds": elapsed}
+
+
+def estimate_bruteforce(target: str, rate_per_sec: float) -> dict:
+    """Level 4: calculate the full search space instead of running it."""
+    size = 0
+    if any(c.islower() for c in target):
+        size += 26
+    if any(c.isupper() for c in target):
+        size += 26
+    if any(c.isdigit() for c in target):
+        size += 10
+    if any(not c.isalnum() for c in target):
+        size += 33
+    space = size ** len(target) if size else 0
+    seconds = (space / rate_per_sec) if rate_per_sec > 0 else float("inf")
+    return {"charset_size": size, "space": space, "seconds": seconds}
+
+
+def human_time(seconds: float) -> str:
+    if seconds < 1:
+        return f"{seconds*1000:.0f} milliseconds"
+    if seconds < 60:
+        return f"{seconds:.1f} seconds"
+    if seconds < 3600:
+        return f"{seconds/60:.1f} minutes"
+    if seconds < 86400:
+        return f"{seconds/3600:.1f} hours"
+    if seconds < 31557600:
+        return f"{seconds/86400:.1f} days"
+    years = seconds / 31557600
+    if years < 1000:
+        return f"{years:.1f} years"
+    if years < 1_000_000:
+        return f"{years:,.0f} years"
+    return "millions of years and more"
+
+
+def run_demo(target: str, max_brute_length: int = 4, cap: int = 500_000) -> dict:
+    """Run all levels in order; pure logic separated from printing."""
+    report = {"target_length": len(target), "levels": []}
+    measured_rate = 200_000.0  # fallback until a level measures a real rate
+
+    # Level 1 — common passwords
+    r = try_candidates(target, iter(COMMON_PASSWORDS), cap)
+    report["levels"].append({"level": 1, "name": "Common passwords", **r})
+    if r["found"]:
+        report["found_by"] = 1
+        return report
+    if r["seconds"] > 0:
+        measured_rate = r["attempts"] / r["seconds"]
+
+    # Level 2 — dictionary + mutations
+    r = try_candidates(target, dictionary_candidates(), cap)
+    report["levels"].append({"level": 2, "name": "Dictionary + mutations", **r})
+    if r["found"]:
+        report["found_by"] = 2
+        return report
+    if r["seconds"] > 0:
+        measured_rate = r["attempts"] / r["seconds"]
+
+    # Level 3 — brute force (short passwords only, by design)
+    found = False
+    total_attempts = 0
+    total_seconds = 0.0
+    if len(target) <= max_brute_length:
+        for label, charset in BRUTE_CHARSETS:
+            if not all(c in charset for c in target):
+                continue
+            r = try_candidates(target, brute_candidates(charset, max_brute_length), cap)
+            total_attempts += r["attempts"]
+            total_seconds += r["seconds"]
+            if r["found"]:
+                found = True
+                report["levels"].append({
+                    "level": 3, "name": f"Brute force ({label})",
+                    "found": True, "attempts": total_attempts, "seconds": total_seconds,
+                })
+                break
+    if found:
+        report["found_by"] = 3
+        return report
+    if total_attempts:
+        report["levels"].append({
+            "level": 3, "name": "Brute force",
+            "found": False, "attempts": total_attempts, "seconds": total_seconds,
+        })
+        if total_seconds > 0:
+            measured_rate = total_attempts / total_seconds
+
+    # Level 4 — estimation only
+    est = estimate_bruteforce(target, measured_rate)
+    report["levels"].append({"level": 4, "name": "Estimation", **est, "rate": measured_rate})
+    report["found_by"] = None
+    return report
+
+
+def print_report(target: str, report: dict) -> None:
+    print("=" * 64)
+    print(f"Password Guesser Lab — demo target: {'*' * len(target)} ({len(target)} chars)")
+    print("=" * 64)
+    for lv in report["levels"]:
+        if lv["level"] in (1, 2, 3):
+            rate = (lv["attempts"] / lv["seconds"]) if lv["seconds"] > 0 else 0
+            status = "FOUND" if lv["found"] else "not found"
+            print(f"Level {lv['level']} — {lv['name']:<26} {status:<9} "
+                  f"after {lv['attempts']:,} attempts in {lv['seconds']:.3f}s ({rate:,.0f}/s)")
+        else:
+            print(f"Level 4 — Estimation: charset of {lv['charset_size']} symbols, "
+                  f"search space {lv['space']:,} combinations")
+            print(f"          At the measured local rate (~{lv['rate']:,.0f}/s) a full brute force "
+                  f"would take about {human_time(lv['seconds'])}.")
+    print("-" * 64)
+    if report["found_by"]:
+        lv = report["levels"][-1]
+        print(f"Result: GUESSED at level {report['found_by']} after {lv['attempts']:,} attempts "
+              f"in {lv['seconds']:.3f} seconds.")
+        print("Lesson: passwords built from common words, names, years or short")
+        print("combinations fall fast. Length + randomness is what protects you —")
+        print("compare with Password Guard (the sister project) to build a strong one.")
+    else:
+        print("Result: NOT guessed within the lab's caps — this password's shape")
+        print("resists common, dictionary and short brute-force guessing.")
+        print("Lesson: this is what 'strong' looks like. Keep it unique per account")
+        print("and add two-factor authentication on top.")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if len(args) < 2 or args[0] != "demo":
+        print(__doc__)
+        return
+    target = args[1]
+    max_brute_length = 4
+    if "--max-brute-length" in args:
+        i = args.index("--max-brute-length")
+        try:
+            max_brute_length = int(args[i + 1])
+        except (IndexError, ValueError):
+            print("Error: --max-brute-length must be a number, e.g. --max-brute-length 4")
+            return
+    if max_brute_length > 6:
+        print("The lab caps brute force at length 6 — beyond that, estimation (level 4) is the honest answer.")
+        max_brute_length = 6
+    report = run_demo(target, max_brute_length=max_brute_length)
+    print_report(target, report)
+
+
+if __name__ == "__main__":
+    main()
