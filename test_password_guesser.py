@@ -2,6 +2,7 @@
 import unittest
 
 from password_guesser import (
+    compare,
     create_passphrase,
     create_password,
     estimate_bruteforce,
@@ -50,6 +51,11 @@ class TestPieces(unittest.TestCase):
         phrase = create_passphrase()
         words = phrase.rstrip("0123456789").rstrip("-").split("-")
         self.assertEqual(len(words), len(set(words)))
+
+    def test_compare_weak_vs_strong(self):
+        r = compare("Ahmed2024", "Tr7!falcon-River-92")
+        self.assertEqual(r["first"]["found_by"], 2)
+        self.assertIsNone(r["second"]["found_by"])
 
     def test_human_time(self):
         self.assertIn("milliseconds", human_time(0.5))

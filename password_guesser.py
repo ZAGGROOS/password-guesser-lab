@@ -25,6 +25,7 @@ Usage:
   python3 password_guesser.py demo ab12 --max-brute-length 4
   python3 password_guesser.py create          # create a strong password, then attack it
   python3 password_guesser.py create phrase   # create a passphrase, then attack it
+  python3 password_guesser.py compare Ahmed2024 'Tr7!falcon-River-92'
 """
 import itertools
 import random
@@ -271,6 +272,41 @@ def print_report(target: str, report: dict) -> None:
         print("and add two-factor authentication on top.")
 
 
+def compare(pw1: str, pw2: str) -> dict:
+    """Attack two demo passwords and return both reports (pure logic)."""
+    return {"first": run_demo(pw1), "second": run_demo(pw2)}
+
+
+def _summary_line(label: str, report: dict) -> str:
+    if report["found_by"]:
+        lv = report["levels"][-1]
+        return (f"{label}: GUESSED at level {report['found_by']} "
+                f"after {lv['attempts']:,} attempts in {lv['seconds']:.3f}s")
+    est = report["levels"][-1]
+    return (f"{label}: NOT guessed - full brute force estimated at "
+            f"{human_time(est['seconds'])}")
+
+
+def print_compare(pw1: str, pw2: str, result: dict) -> None:
+    print("=" * 64)
+    print("Password Guesser Lab - side-by-side comparison")
+    print("=" * 64)
+    print(_summary_line(f"Password A ({'*' * len(pw1)}, {len(pw1)} chars)", result["first"]))
+    print(_summary_line(f"Password B ({'*' * len(pw2)}, {len(pw2)} chars)", result["second"]))
+    print("-" * 64)
+    a, b = result["first"]["found_by"], result["second"]["found_by"]
+    if a and not b:
+        print("Verdict: B is far stronger - A fell to guessing, B did not.")
+    elif b and not a:
+        print("Verdict: A is far stronger - B fell to guessing, A did not.")
+    elif a and b:
+        print("Verdict: both fell to guessing - compare the attempt counts above;")
+        print("the one that survived more attempts is stronger, but neither is safe.")
+    else:
+        print("Verdict: neither fell within the lab's caps - compare the estimates")
+        print("above; the longer estimated time is the stronger shape.")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if not args:
@@ -288,6 +324,12 @@ def main() -> None:
         print("Now the lab attacks it with every level...\n")
         report = run_demo(created)
         print_report(created, report)
+        return
+    if args[0] == "compare":
+        if len(args) < 3:
+            print("Usage: python3 password_guesser.py compare <password-A> <password-B>")
+            return
+        print_compare(args[1], args[2], compare(args[1], args[2]))
         return
     if len(args) < 2 or args[0] != "demo":
         print(__doc__)

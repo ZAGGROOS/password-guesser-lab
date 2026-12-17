@@ -48,6 +48,14 @@ python3 password_guesser.py create phrase   # a memorable passphrase
 
 `create` generates a password for you — then immediately attacks it with every level of the lab, so you can see with your own eyes that the password you are about to use is one the guesser cannot reach.
 
+## Compare two passwords side by side
+
+```bash
+python3 password_guesser.py compare Ahmed2024 'Tr7!falcon-River-92'
+```
+
+`compare` attacks both demo passwords and prints a side-by-side verdict — which one fell, at which level, after how many attempts, and which shape is stronger.
+
 ## Testing
 
 ```bash
