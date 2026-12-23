@@ -2,12 +2,15 @@
 import unittest
 
 from password_guesser import (
+    TABLE_CHARSETS,
     compare,
     create_passphrase,
     create_password,
     estimate_bruteforce,
     human_time,
+    length_table,
     mutations,
+    mutations_preview,
     run_demo,
 )
 
@@ -56,6 +59,29 @@ class TestPieces(unittest.TestCase):
         r = compare("Ahmed2024", "Tr7!falcon-River-92")
         self.assertEqual(r["first"]["found_by"], 2)
         self.assertIsNone(r["second"]["found_by"])
+
+    def test_length_table_shape_and_growth(self):
+        rows = length_table()
+        self.assertEqual([r["length"] for r in rows], list(range(6, 17)))
+        for label, size in TABLE_CHARSETS:
+            times = [r["times"][label] for r in rows]
+            # Each extra character multiplies the time by the charset size.
+            for shorter, longer in zip(times, times[1:]):
+                self.assertAlmostEqual(longer / shorter, size, places=6)
+        # A random 6-char lowercase password falls in well under a second
+        # at the table's stated rate; 16 chars with symbols is astronomical.
+        self.assertLess(rows[0]["times"]["lowercase (26)"], 1)
+        self.assertGreater(rows[-1]["times"]["+symbols (95)"], 1e15)
+
+    def test_mutations_preview_sample_and_total(self):
+        preview = mutations_preview("ahmed")
+        self.assertEqual(preview["total"], len(list(mutations("ahmed"))))
+        flat = [c for cands in preview["sample"].values() for c in cands]
+        for expected in ("ahmed", "Ahmed", "AHMED", "4hm3d",
+                         "ahmed123", "Ahmed2024"):
+            self.assertIn(expected, flat)
+        # Every previewed candidate is one the lab really tries.
+        self.assertTrue(set(flat) <= set(mutations("ahmed")))
 
     def test_human_time(self):
         self.assertIn("milliseconds", human_time(0.5))

@@ -26,6 +26,8 @@ Usage:
   python3 password_guesser.py create          # create a strong password, then attack it
   python3 password_guesser.py create phrase   # create a passphrase, then attack it
   python3 password_guesser.py compare Ahmed2024 'Tr7!falcon-River-92'
+  python3 password_guesser.py table       # crack time by length, 6-16 chars
+  python3 password_guesser.py mutations ahmed   # preview attacker mutations
 """
 import itertools
 import random
@@ -307,6 +309,103 @@ def print_compare(pw1: str, pw2: str, result: dict) -> None:
         print("above; the longer estimated time is the stronger shape.")
 
 
+# ---------------------------------------------------------------- table
+TABLE_CHARSETS = [
+    ("lowercase (26)", 26),
+    ("letters+digits (62)", 62),
+    ("+symbols (95)", 95),
+]
+TABLE_RATE = 10_000_000_000  # guesses/second: a fast offline cracking rig
+
+
+def length_table(min_length: int = 6, max_length: int = 16,
+                 rate_per_sec: float = TABLE_RATE) -> list:
+    """Estimated average brute-force time per length and charset (pure logic).
+
+    Average = half the search space: on average the attacker finds the
+    password halfway through trying every combination.
+    """
+    rows = []
+    for length in range(min_length, max_length + 1):
+        row = {"length": length, "times": {}}
+        for label, size in TABLE_CHARSETS:
+            space = size ** length
+            row["times"][label] = (space / 2) / rate_per_sec
+        rows.append(row)
+    return rows
+
+
+def _table_time(seconds: float) -> str:
+    years = seconds / 31557600
+    if years >= 1_000_000:
+        return f"{years:.1e} years"
+    return human_time(seconds)
+
+
+def print_length_table() -> None:
+    print("=" * 72)
+    print("Password Guesser Lab - what one more character does")
+    print("=" * 72)
+    print("Assumptions (printed so you can judge them):")
+    print(f"  - Attacker speed: {TABLE_RATE:,} guesses/second (fast offline cracking)")
+    print("  - Average case: the password is found halfway through the search space")
+    print("  - The password is RANDOM within its charset; human-chosen patterns")
+    print("    (names, words, years) fall far faster - see levels 1-2 of the demo")
+    print()
+    header = f"{'Length':<8}" + "".join(f"{label:<22}" for label, _ in TABLE_CHARSETS)
+    print(header)
+    print("-" * len(header))
+    for row in length_table():
+        cells = "".join(f"{_table_time(row['times'][label]):<22}"
+                        for label, _ in TABLE_CHARSETS)
+        print(f"{row['length']:<8}{cells}")
+    print("-" * len(header))
+    print("Lesson: every extra character multiplies the attacker's work by the")
+    print("whole charset size. Length is the cheapest strength there is - a")
+    print("random 14+ character password (or a multi-word passphrase) puts")
+    print("brute force out of reach even at this speed.")
+
+
+# ---------------------------------------------------------------- mutations preview
+MAX_BASE_WORD_LENGTH = 32
+
+
+def mutations_preview(word: str) -> dict:
+    """Categorized sample + total of the mutations tried on one base word."""
+    all_mutations = list(mutations(word))
+    available = set(all_mutations)
+    categories = {
+        "capitalization": [word, word.capitalize(), word.upper()],
+        "leet-speak": [word.translate(LEET), word.capitalize().translate(LEET)],
+        "digits/symbols appended": [word + s for s in ("1", "12", "123", "!")]
+                                   + [word.capitalize() + s for s in ("1", "123", "!")],
+        "years appended": [word + y for y in ("1990", "2000", "2024", "2026")]
+                          + [word.capitalize() + y for y in ("1995", "2024")],
+    }
+    sample = {name: [c for c in dict.fromkeys(cands) if c in available]
+              for name, cands in categories.items()}
+    return {"word": word, "total": len(all_mutations), "sample": sample}
+
+
+def print_mutations_preview(word: str) -> None:
+    preview = mutations_preview(word)
+    print("=" * 64)
+    print(f"Password Guesser Lab - mutations of one base word: {word!r}")
+    print("=" * 64)
+    print("This is the family of guesses an attacker builds from a single")
+    print("name/word (a sample per trick; the lab tries every one):")
+    for name, candidates in preview["sample"].items():
+        if candidates:
+            print(f"\n  {name}:")
+            print(f"    {', '.join(candidates)}")
+    print(f"\nTotal mutations of {word!r} in this lab: {preview['total']}")
+    print("Lesson: the whole family is only dozens of guesses. Real attackers")
+    print("run the same tricks over millions of names and dictionary words,")
+    print("so a password that is one word in any of these disguises falls in")
+    print("the first seconds. Unrelated words combined, or true randomness,")
+    print("is what survives - try the create mode to see the difference.")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if not args:
@@ -330,6 +429,19 @@ def main() -> None:
             print("Usage: python3 password_guesser.py compare <password-A> <password-B>")
             return
         print_compare(args[1], args[2], compare(args[1], args[2]))
+        return
+    if args[0] == "table":
+        print_length_table()
+        return
+    if args[0] == "mutations":
+        if len(args) < 2:
+            print("Usage: python3 password_guesser.py mutations <base-word>")
+            return
+        word = args[1]
+        if len(word) > MAX_BASE_WORD_LENGTH:
+            print(f"Error: base word must be at most {MAX_BASE_WORD_LENGTH} characters - this previews one name/word, not a full password.")
+            return
+        print_mutations_preview(word)
         return
     if len(args) < 2 or args[0] != "demo":
         print(__doc__)

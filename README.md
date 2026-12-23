@@ -56,6 +56,22 @@ python3 password_guesser.py compare Ahmed2024 'Tr7!falcon-River-92'
 
 `compare` attacks both demo passwords and prints a side-by-side verdict — which one fell, at which level, after how many attempts, and which shape is stronger.
 
+## What one more character does
+
+```bash
+python3 password_guesser.py table
+```
+
+Prints the estimated average brute-force time for random passwords of 6–16 characters, across three charsets (lowercase, letters+digits, +symbols), with the assumptions stated up front: 10 billion guesses/second (a fast offline cracking rig) and the average case of searching half the space. A random 6-character lowercase password falls in milliseconds; at 14+ characters brute force leaves the realm of the possible.
+
+## Preview the mutations of one word
+
+```bash
+python3 password_guesser.py mutations ahmed
+```
+
+Shows a categorized sample of the guesses an attacker builds from a single name/word — capitalization (`Ahmed`, `AHMED`), leet-speak (`4hm3d`), appended digits/symbols (`ahmed123`, `Ahmed!`) and years (`Ahmed2024`) — plus the total count. The whole family is only dozens of guesses, which is why one disguised word is never a safe password.
+
 ## Testing
 
 ```bash
