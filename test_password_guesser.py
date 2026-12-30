@@ -2,16 +2,22 @@
 import unittest
 
 from password_guesser import (
+    LOCKOUT_ATTEMPTS,
+    LOCKOUT_SECONDS,
     TABLE_CHARSETS,
     compare,
     create_passphrase,
     create_password,
     estimate_bruteforce,
+    guess_number,
     human_time,
     length_table,
+    lockout_simulation,
     mutations,
     mutations_preview,
     run_demo,
+    targeted_attack,
+    targeted_candidates,
 )
 
 
@@ -82,6 +88,53 @@ class TestPieces(unittest.TestCase):
             self.assertIn(expected, flat)
         # Every previewed candidate is one the lab really tries.
         self.assertTrue(set(flat) <= set(mutations("ahmed")))
+
+    def test_guess_number_exact_and_estimated(self):
+        attempts, basis = guess_number("password")
+        self.assertEqual(attempts, 8)  # level 1 position
+        self.assertIn("level 1", basis)
+        attempts, basis = guess_number("Ahmed2024")
+        self.assertIn("level 2", basis)
+        self.assertGreater(attempts, 8)
+        attempts, basis = guess_number("Tr7!falcon-River-92")
+        self.assertIn("estimated", basis)
+        self.assertGreater(attempts, 10 ** 20)
+
+    def test_lockout_simulation_contrast(self):
+        sim = lockout_simulation("Ahmed2024")
+        offline, online, locked = (s["seconds"] for s in sim["scenarios"])
+        # Same password, wildly different survival: offline is instant,
+        # lockout stretches the same guess count enormously.
+        self.assertLess(offline, 1)
+        self.assertGreater(online, offline)
+        self.assertGreater(locked, online * 100)
+        # Lockout math: a lock every LOCKOUT_ATTEMPTS guesses.
+        expected_locks = (sim["attempts"] - 1) // LOCKOUT_ATTEMPTS
+        self.assertAlmostEqual(
+            locked - online, expected_locks * LOCKOUT_SECONDS, places=6)
+        # A strong password survives even offline for ages.
+        strong = lockout_simulation("Tr7!falcon-River-92")
+        self.assertGreater(strong["scenarios"][0]["seconds"], 10 ** 12)
+
+    def test_targeted_attack_finds_personal_password(self):
+        r = targeted_attack("Ahmed1998", ["ahmed", "1998", "ahly"])
+        self.assertTrue(r["found"])
+        self.assertLess(r["attempts"], 5000)
+        r = targeted_attack("ahly-ahmed!", ["ahmed", "1998", "ahly"])
+        self.assertTrue(r["found"])
+
+    def test_targeted_attack_misses_unrelated_password(self):
+        r = targeted_attack("Tr7!falcon-River-92", ["ahmed", "1998", "ahly"])
+        self.assertFalse(r["found"])
+        # Bounded: the whole targeted family is far below the cap.
+        self.assertLess(r["attempts"], r["cap"])
+
+    def test_targeted_candidates_deduplicated_and_capped(self):
+        cands = list(targeted_candidates(["ahmed", "1998"]))
+        self.assertEqual(len(cands), len(set(cands)))
+        self.assertIn("Ahmed1998", cands)
+        self.assertIn("ahmed-1998", cands)
+        self.assertLess(len(cands), 200_000)
 
     def test_human_time(self):
         self.assertIn("milliseconds", human_time(0.5))

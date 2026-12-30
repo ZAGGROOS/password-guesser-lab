@@ -72,6 +72,22 @@ python3 password_guesser.py mutations ahmed
 
 Shows a categorized sample of the guesses an attacker builds from a single name/word — capitalization (`Ahmed`, `AHMED`), leet-speak (`4hm3d`), appended digits/symbols (`ahmed123`, `Ahmed!`) and years (`Ahmed2024`) — plus the total count. The whole family is only dozens of guesses, which is why one disguised word is never a safe password.
 
+## Why account lockout (and 2FA) matter
+
+```bash
+python3 password_guesser.py lockout Ahmed2024
+```
+
+Prices the *same* guess count at three speeds, with assumptions printed: offline cracking after a hash leak (10 billion guesses/second), online guessing against a live login with no lockout (10/second), and online guessing with lockout (5 failed tries lock the account for 15 minutes). The password does not change — the speed does, and survival goes from instant to years. The mode also shows the limits: lockout cannot help after a hash leak or against a password reused from another site, which is exactly what two-factor authentication covers.
+
+## Targeted guessing: passwords built from your own life
+
+```bash
+python3 password_guesser.py targeted Ahmed1998 ahmed 1998 ahly
+```
+
+You invent demo personal-info tokens (a name, a birth year, a team — **invented examples, not real details**; tokens are used only in that run, never stored or sent anywhere, though your shell may keep the command in its history). The lab combines them the way a targeted attacker would — mutations, pairs with separators, capitalisation, trailing digits/symbols — and shows how fast a password built from those facts falls. Run it without tokens and it prompts for them instead. Hard caps (6 tokens, 200,000 attempts) keep the demo bounded like every other mode.
+
 ## Testing
 
 ```bash

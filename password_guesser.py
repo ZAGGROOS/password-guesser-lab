@@ -28,6 +28,11 @@ Usage:
   python3 password_guesser.py compare Ahmed2024 'Tr7!falcon-River-92'
   python3 password_guesser.py table       # crack time by length, 6-16 chars
   python3 password_guesser.py mutations ahmed   # preview attacker mutations
+  python3 password_guesser.py lockout Ahmed2024
+                                          # online lockout vs offline speed
+  python3 password_guesser.py targeted Ahmed1998 ahmed 1998 ahly
+                                          # targeted guessing from demo
+                                          # personal-info tokens YOU invent
 """
 import itertools
 import random
@@ -406,6 +411,159 @@ def print_mutations_preview(word: str) -> None:
     print("is what survives - try the create mode to see the difference.")
 
 
+# ---------------------------------------------------------------- lockout simulation
+# Stated assumptions, printed with the results so they can be judged:
+OFFLINE_RATE = TABLE_RATE          # 10 billion/s: hash leaked, fast rig
+ONLINE_RATE = 10                   # guesses/s against a live login page
+LOCKOUT_ATTEMPTS = 5               # failed attempts before the account locks
+LOCKOUT_SECONDS = 15 * 60          # ...for 15 minutes
+
+
+def guess_number(target: str):
+    """How many guesses until this password falls, and how we know.
+
+    Exact position if the lab's level 1-2 lists contain it; otherwise the
+    average brute-force position (half the search space) as an estimate.
+    Returns (attempts, basis) where basis explains the number.
+    """
+    for i, cand in enumerate(COMMON_PASSWORDS, 1):
+        if cand == target:
+            return i, "exact position in the common-password list (level 1)"
+    offset = len(COMMON_PASSWORDS)
+    for i, cand in enumerate(dictionary_candidates(), 1):
+        if cand == target:
+            return offset + i, "exact position in dictionary + mutations (level 2)"
+    est = estimate_bruteforce(target, 1.0)
+    return max(1, est["space"] // 2), (
+        "estimated average brute-force position (half the search space); "
+        "the lab's wordlists do not contain it")
+
+
+def lockout_simulation(target: str) -> dict:
+    """Compare survival time: offline vs online vs online + lockout.
+
+    Pure logic. The same guess count is priced at three very different
+    speeds; that contrast is the whole lesson.
+    """
+    attempts, basis = guess_number(target)
+    locks = max(0, (attempts - 1) // LOCKOUT_ATTEMPTS)
+    scenarios = [
+        {"name": "Offline (password hash leaked, fast cracking rig)",
+         "rate": f"{OFFLINE_RATE:,} guesses/second",
+         "seconds": attempts / OFFLINE_RATE},
+        {"name": "Online, NO lockout (guessing against the live login)",
+         "rate": f"{ONLINE_RATE} guesses/second",
+         "seconds": attempts / ONLINE_RATE},
+        {"name": f"Online WITH lockout ({LOCKOUT_ATTEMPTS} tries, then "
+                 f"{LOCKOUT_SECONDS // 60} minutes locked)",
+         "rate": f"about {LOCKOUT_ATTEMPTS / LOCKOUT_SECONDS * 86400:.0f} guesses/day",
+         "seconds": locks * LOCKOUT_SECONDS + attempts / ONLINE_RATE},
+    ]
+    return {"attempts": attempts, "basis": basis, "scenarios": scenarios}
+
+
+def print_lockout_simulation(target: str) -> None:
+    sim = lockout_simulation(target)
+    print("=" * 72)
+    print(f"Password Guesser Lab - lockout simulation: {'*' * len(target)} "
+          f"({len(target)} chars)")
+    print("=" * 72)
+    print(f"Guesses needed to reach this password: {sim['attempts']:,}")
+    print(f"  ({sim['basis']})")
+    print("\nAssumptions (printed so you can judge them):")
+    print(f"  - Offline: {OFFLINE_RATE:,} guesses/second (fast rig, leaked hash)")
+    print(f"  - Online without lockout: {ONLINE_RATE} guesses/second")
+    print(f"  - Online with lockout: {LOCKOUT_ATTEMPTS} failed tries lock the "
+          f"account for {LOCKOUT_SECONDS // 60} minutes")
+    print()
+    for scenario in sim["scenarios"]:
+        print(f"  {scenario['name']}")
+        print(f"    at {scenario['rate']}: falls in "
+              f"{_table_time(scenario['seconds'])}")
+    print("\nLesson: the password did not change - the SPEED did. Lockout and")
+    print("rate-limiting turn online guessing from seconds into years, which")
+    print("is why services lock accounts and why you should never disable it.")
+    print("But lockout cannot help once a hash leaks (offline row), and it")
+    print("cannot stop an attacker who already knows your password from")
+    print("another site. That is what two-factor authentication is for: even")
+    print("the correct password is not enough on its own. Strong + unique +")
+    print("2FA covers all three rows.")
+
+
+# ---------------------------------------------------------------- targeted guessing
+MAX_TOKENS = 6
+MAX_TOKEN_LENGTH = 32
+MAX_TARGETED_ATTEMPTS = 200_000
+TARGETED_SEPARATORS = ["", "-", "_", ".", "!"]
+
+
+def targeted_candidates(tokens):
+    """Guesses built from personal-info tokens the user invents for the demo.
+
+    Single tokens with the usual mutations, then pairs joined the ways
+    people join them (name+year, name+team, team+year...), each pair also
+    capitalised and with a trailing digit/symbol. Deduplicated.
+    """
+    seen = set()
+
+    def emit(candidate):
+        if candidate not in seen:
+            seen.add(candidate)
+            yield candidate
+
+    for token in tokens:
+        for candidate in mutations(token):
+            yield from emit(candidate)
+    for first in tokens:
+        for second in tokens:
+            if first == second:
+                continue
+            for sep in TARGETED_SEPARATORS:
+                joined = first + sep + second
+                yield from emit(joined)
+                yield from emit(joined.capitalize())
+                yield from emit(first.capitalize() + sep + second)
+                yield from emit(joined + "!")
+                yield from emit(joined + "1")
+                yield from emit(joined.translate(LEET))
+
+
+def targeted_attack(target: str, tokens, cap: int = MAX_TARGETED_ATTEMPTS) -> dict:
+    """Run the targeted candidate list against a demo password (pure logic)."""
+    result = try_candidates(target, targeted_candidates(tokens), cap)
+    return {"tokens": list(tokens), "cap": cap, **result}
+
+
+def print_targeted_attack(target: str, tokens) -> None:
+    print("=" * 72)
+    print("Password Guesser Lab - targeted guessing demo")
+    print("=" * 72)
+    print("The tokens you typed are used ONLY in this run, on this machine:")
+    print("never stored, never sent anywhere. Still, use invented/demo")
+    print("tokens here, not real personal details - and remember your shell")
+    print("may keep the command in its history.")
+    print(f"\nDemo tokens: {', '.join(tokens)}")
+    print(f"Demo target: {'*' * len(target)} ({len(target)} chars)\n")
+    result = targeted_attack(target, tokens)
+    if result["found"]:
+        print(f"Result: GUESSED after {result['attempts']:,} targeted guesses "
+              f"in {result['seconds']:.3f} seconds.")
+        print("\nLesson: an attacker who knows a few facts about you - your")
+        print("name, birth year, team, pet - does not guess randomly. They")
+        print("combine exactly those facts, and the whole family is only")
+        print("thousands of guesses. A password built from your own life")
+        print("falls to someone who knows your life. Use unrelated words or")
+        print("true randomness instead (see the create mode), unique per")
+        print("account, with two-factor authentication on top.")
+    else:
+        print(f"Result: NOT guessed within {result['attempts']:,} targeted "
+              f"guesses (cap {result['cap']:,}).")
+        print("\nLesson: this password is not built from the demo facts, so")
+        print("knowing them did not help. That is the goal - a password with")
+        print("no connection to your name, year, team or family, unique per")
+        print("account, with two-factor authentication on top.")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if not args:
@@ -442,6 +600,37 @@ def main() -> None:
             print(f"Error: base word must be at most {MAX_BASE_WORD_LENGTH} characters - this previews one name/word, not a full password.")
             return
         print_mutations_preview(word)
+        return
+    if args[0] == "lockout":
+        if len(args) < 2:
+            print("Usage: python3 password_guesser.py lockout <demo-password>")
+            return
+        print_lockout_simulation(args[1])
+        return
+    if args[0] == "targeted":
+        if len(args) < 2:
+            print("Usage: python3 password_guesser.py targeted <demo-password> [token ...]")
+            print("Example: python3 password_guesser.py targeted Ahmed1998 ahmed 1998 ahly")
+            return
+        target = args[1]
+        tokens = args[2:]
+        if not tokens:
+            print("Invent demo personal-info tokens (NOT real details).")
+            print("They are used only in this run and never stored or sent.")
+            for label in ("a name", "a birth year", "a team/favourite word"):
+                value = input(f"  Demo token - {label} (blank to skip): ").strip()
+                if value:
+                    tokens.append(value)
+        if not tokens:
+            print("Error: at least one demo token is needed.")
+            return
+        if len(tokens) > MAX_TOKENS:
+            print(f"The lab caps targeted demos at {MAX_TOKENS} tokens - using the first {MAX_TOKENS}.")
+            tokens = tokens[:MAX_TOKENS]
+        if any(len(t) > MAX_TOKEN_LENGTH for t in tokens):
+            print(f"Error: each token must be at most {MAX_TOKEN_LENGTH} characters - tokens are single facts (a name, a year), not passwords.")
+            return
+        print_targeted_attack(target, tokens)
         return
     if len(args) < 2 or args[0] != "demo":
         print(__doc__)
